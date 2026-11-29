@@ -4,10 +4,10 @@ A [Paseo](https://paseo.sh) plugin: Ctrl+Tab switches between your recently view
 
 ![The recent agents list](assets/switcher-light.png)
 
-- **Ctrl+Tab**: next agent in the list (hold Ctrl and press Tab again to go further back)
-- **Ctrl+Shift+Tab**: previous one
-- **Escape** while Ctrl is held: back to where you started
-- **Release Ctrl** or click a row: stay on the selected agent
+- **Ctrl+Tab**: select the next agent in the list (hold Ctrl and press Tab again to go further back)
+- **Ctrl+Shift+Tab**: select the previous one
+- **Release Ctrl** or click a row: open the selected agent
+- **Escape** while Ctrl is held: close the list without switching
 
 The history lives in the app's local storage. Desktop and web only; requires Paseo 0.18 or later.
 

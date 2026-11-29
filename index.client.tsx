@@ -6,9 +6,9 @@ const MAX_RECENT = 50;
 const MAX_SHOWN = 10;
 
 // Ctrl+Tab: switch between recently viewed agents, like Ctrl+Tab in Claude desktop.
-// While Ctrl is held a list of recent agents shows over the app and each Tab opens
-// the next one behind it; Ctrl+Shift+Tab goes back up, Escape returns to the start,
-// a click picks a row. Releasing Ctrl keeps the selected agent.
+// While Ctrl is held a list of recent agents shows over the app and each Tab selects
+// the next one; Ctrl+Shift+Tab goes back up. Releasing Ctrl opens the selected agent,
+// a click opens its row, Escape closes the list without switching.
 export default function contribute(client: PluginClientContext) {
   if (Platform.OS !== "web") return () => {};
 
@@ -41,8 +41,6 @@ export default function contribute(client: PluginClientContext) {
   }
   const switcher = createSwitcher((index) => {
     if (!cycle) return;
-    cycle.index = index;
-    show(cycle.list[index]);
     finish(cycle.list[index]);
   });
 
@@ -76,14 +74,15 @@ export default function contribute(client: PluginClientContext) {
     remember(id);
   }
 
-  function show(id: string) {
-    const composer = composerOf(id);
-    if (composer) navigation = composer.focus().catch(() => {});
+  function cancel() {
+    cycle = null;
+    switcher.hide();
   }
 
   function finish(id: string) {
-    cycle = null;
-    switcher.hide();
+    cancel();
+    const composer = composerOf(id);
+    if (composer) navigation = composer.focus().catch(() => {});
     remember(id);
     // Track again once the last switch has landed, so the agent we left is not recorded on top.
     paused = true;
@@ -97,9 +96,7 @@ export default function contribute(client: PluginClientContext) {
     if (cycle && event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      const start = cycle.list[0];
-      show(start);
-      finish(start);
+      cancel();
       return;
     }
     if (event.key !== "Tab" || !event.ctrlKey || event.metaKey || event.altKey) return;
@@ -115,7 +112,6 @@ export default function contribute(client: PluginClientContext) {
     const count = cycle.list.length;
     cycle.index = (cycle.index + (event.shiftKey ? -1 : 1) + count) % count;
     switcher.render(cycle.list, cycle.index, info);
-    show(cycle.list[cycle.index]);
   }
 
   function onKeyUp(event: KeyboardEvent) {
@@ -123,7 +119,7 @@ export default function contribute(client: PluginClientContext) {
   }
 
   function onBlur() {
-    if (cycle) finish(cycle.list[cycle.index]);
+    if (cycle) cancel();
   }
 
   void refreshKnown().catch(() => {});
