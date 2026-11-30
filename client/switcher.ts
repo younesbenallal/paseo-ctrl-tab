@@ -6,7 +6,7 @@ export type AgentInfo = {
   place: string; // "project · workspace"
   status: string;
   attention: boolean;
-  activeAt: string | null;
+  lastMessageAt: number; // ms, when you last wrote to the agent (its creation if never)
 };
 
 const STYLE_ID = "paseo-ctrl-tab-style";
@@ -51,9 +51,9 @@ function appIsDark() {
   return matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-function ago(iso: string | null) {
-  if (!iso) return "";
-  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60000);
+function ago(at: number) {
+  if (!at) return "";
+  const minutes = Math.round((Date.now() - at) / 60000);
   if (minutes < 1) return "now";
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h`;
@@ -67,7 +67,8 @@ function escape(text: string) {
 export function createSwitcher(onPick: (index: number) => void) {
   let layer: HTMLDivElement | null = null;
 
-  function render(list: string[], index: number, info: Map<string, AgentInfo>) {
+  // `lastUsed` gives each row its time, the one the list is sorted by.
+  function render(list: string[], index: number, info: Map<string, AgentInfo>, lastUsed: (id: string) => number) {
     if (!document.getElementById(STYLE_ID)) {
       const style = document.createElement("style");
       style.id = STYLE_ID;
@@ -93,7 +94,7 @@ export function createSwitcher(onPick: (index: number) => void) {
       return `<div class="pct-row${i === index ? " pct-on" : ""}" data-index="${i}">
         <span class="pct-dot ${dot}"></span>
         <div class="pct-text"><div class="pct-title">${escape(agent?.title || "Agent")}</div><div class="pct-sub">${escape(agent?.place ?? "")}</div></div>
-        <span class="pct-time">${i === 0 ? "current" : ago(agent?.activeAt ?? null)}</span>
+        <span class="pct-time">${i === 0 ? "current" : ago(lastUsed(id))}</span>
       </div>`;
     });
     layer.innerHTML = `<div class="pct-panel"><div class="pct-head">Recent agents</div>${rows.join("")}</div>`;

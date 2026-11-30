@@ -12,9 +12,10 @@ const MAX_SHOWN = 10;
 export default function contribute(client: PluginClientContext) {
   if (Platform.OS !== "web") return () => {};
 
-  // Agent ids, most recently viewed first. Kept across reloads of the app.
-  const STORAGE_KEY = "paseo-ctrl-tab:recent";
-  let recent: string[] = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+  // When each agent was last on screen (ms), kept across reloads of the app.
+  const STORAGE_KEY = "paseo-ctrl-tab:viewed";
+  let viewed: Record<string, number> = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+  let current: string | null = null; // the agent on screen
   let known: string[] = []; // every agent of the host, to name the one on screen
   const info = new Map<string, AgentInfo>();
   let lastFocused: unknown = null;
@@ -23,17 +24,27 @@ export default function contribute(client: PluginClientContext) {
   let paused = false;
 
   const composerOf = (agentId: string) => client.composers({ agentId })[0];
+  let savedAt = 0;
+  // Called while the agent stays on screen too: its time is when you last saw it, not when you arrived.
   const remember = (id: string) => {
-    recent = [id, ...recent.filter((other) => other !== id)].slice(0, MAX_RECENT);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(recent));
+    const now = Date.now();
+    viewed[id] = now;
+    if (id === current && now - savedAt < 5000) return;
+    current = id;
+    savedAt = now;
+    viewed = Object.fromEntries(Object.entries(viewed).sort((a, b) => b[1] - a[1]).slice(0, MAX_RECENT));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(viewed));
   };
-  // The viewed agents first, then the others by the last message you sent them.
+  // One clock for sorting and for the time shown: the last time you viewed the agent
+  // or wrote to it, whichever is later (a message can come from another device).
+  const lastUsed = (id: string) => Math.max(viewed[id] ?? 0, info.get(id)?.lastMessageAt ?? 0);
+  // The agent on screen first, then every other agent by `lastUsed`.
   function candidates() {
-    const others = known
-      .filter((id) => !recent.includes(id))
-      .sort((a, b) => (info.get(b)?.activeAt ?? "").localeCompare(info.get(a)?.activeAt ?? ""));
+    const others = [...new Set([...Object.keys(viewed), ...known])]
+      .filter((id) => id !== current)
+      .sort((a, b) => lastUsed(b) - lastUsed(a));
     const list: string[] = [];
-    for (const id of [...recent, ...others]) {
+    for (const id of current ? [current, ...others] : others) {
       if (list.length === MAX_SHOWN) break;
       if (composerOf(id)) list.push(id);
     }
@@ -53,10 +64,10 @@ export default function contribute(client: PluginClientContext) {
         place: [project?.projectName, project?.workspaceName].filter(Boolean).join(" · "),
         status: agent.status,
         attention: agent.requiresAttention ?? false,
-        activeAt: agent.lastUserMessageAt ?? agent.updatedAt,
+        lastMessageAt: Date.parse(agent.lastUserMessageAt ?? agent.createdAt),
       });
     }
-    if (cycle) switcher.render(cycle.list, cycle.index, info);
+    if (cycle) switcher.render(cycle.list, cycle.index, info, lastUsed);
   }
 
   // Paseo hands out one composer object per agent state, the same one for
@@ -64,8 +75,12 @@ export default function contribute(client: PluginClientContext) {
   function trackFocus() {
     if (cycle || paused) return;
     const focused = client.composers({ focused: true })[0];
-    if (!focused || focused === lastFocused) return;
-    const id = [...recent, ...known].find((candidate) => composerOf(candidate) === focused);
+    if (!focused) return;
+    if (focused === lastFocused) {
+      if (current) remember(current);
+      return;
+    }
+    const id = [...Object.keys(viewed), ...known].find((candidate) => composerOf(candidate) === focused);
     if (!id) {
       void refreshKnown().catch(() => {});
       return;
@@ -111,7 +126,7 @@ export default function contribute(client: PluginClientContext) {
     }
     const count = cycle.list.length;
     cycle.index = (cycle.index + (event.shiftKey ? -1 : 1) + count) % count;
-    switcher.render(cycle.list, cycle.index, info);
+    switcher.render(cycle.list, cycle.index, info, lastUsed);
   }
 
   function onKeyUp(event: KeyboardEvent) {
