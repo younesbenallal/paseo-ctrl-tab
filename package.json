@@ -1,7 +1,7 @@
 {
   "name": "paseo-ctrl-tab",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Switch between your recently viewed agents with Ctrl+Tab, with a list of recent agents while Ctrl is held.",
   "license": "MIT",
   "repository": "github:younesbenallal/paseo-ctrl-tab",
