@@ -18,6 +18,9 @@ export default function contribute(client: PluginClientContext) {
   let current: string | null = null; // the agent on screen
   let known: string[] = []; // every agent of the host, to name the one on screen
   const info = new Map<string, AgentInfo>();
+  // Sub-agents and background helpers. Their parent writes to them, so their last message says
+  // nothing about you: they appear only once you have opened them, sorted by that visit.
+  const helpers = new Set<string>();
   let lastFocused: unknown = null;
   let cycle: { list: string[]; index: number } | null = null;
   let navigation = Promise.resolve();
@@ -37,11 +40,12 @@ export default function contribute(client: PluginClientContext) {
   };
   // One clock for sorting and for the time shown: the last time you viewed the agent
   // or wrote to it, whichever is later (a message can come from another device).
-  const lastUsed = (id: string) => Math.max(viewed[id] ?? 0, info.get(id)?.lastMessageAt ?? 0);
+  const lastUsed = (id: string) =>
+    helpers.has(id) ? (viewed[id] ?? 0) : Math.max(viewed[id] ?? 0, info.get(id)?.lastMessageAt ?? 0);
   // The agent on screen first, then every other agent by `lastUsed`.
   function candidates() {
     const others = [...new Set([...Object.keys(viewed), ...known])]
-      .filter((id) => id !== current)
+      .filter((id) => id !== current && (!helpers.has(id) || viewed[id]))
       .sort((a, b) => lastUsed(b) - lastUsed(a));
     const list: string[] = [];
     for (const id of current ? [current, ...others] : others) {
@@ -59,6 +63,7 @@ export default function contribute(client: PluginClientContext) {
     const result = await client.paseo.agents.list({ sort: [{ key: "updated_at", direction: "desc" }], page: { limit: 200 } });
     known = result.entries.map((entry) => entry.agent.id);
     for (const { agent, project } of result.entries) {
+      if (agent.labels?.["paseo.parent-agent-id"] || ("background" in agent && agent.background)) helpers.add(agent.id);
       info.set(agent.id, {
         title: agent.title ?? "",
         place: [project?.projectName, project?.workspaceName].filter(Boolean).join(" · "),
